@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Form Rekap Penilaian</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .student-row:last-child { border-bottom: none; }
+        
+        .radio-btn {
+            display: none;
+        }
+        .radio-label {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            border: 1px solid #e2e8f0;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .radio-btn:checked + .label-ya {
+            background-color: #22c55e;
+            color: white;
+            border-color: #22c55e;
+        }
+        .radio-btn:checked + .label-tidak {
+            background-color: #ef4444;
+            color: white;
+            border-color: #ef4444;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white p-6 rounded-2xl shadow-xl w-full max-w-lg">
+        <header class="text-center mb-6">
+            <h1 class="text-2xl font-bold text-slate-800">Rekap Penilaian</h1>
+            <p class="text-slate-500 text-sm">Pilih ruang dan tentukan status pekerjaan peserta</p>
+        </header>
+        
+        <div id="loadingArea" class="text-center py-4">
+            <div class="loader"></div>
+            <p class="text-sm text-slate-400 mt-2">Sinkronisasi data Google Sheets...</p>
+        </div>
+
+        <form id="attendanceForm" class="space-y-6 hidden">
+            <!-- Dropdown Ruang -->
+            <div class="space-y-1">
+                <label class="block text-sm font-semibold text-slate-700">Pilih Ruang</label>
+                <select id="selectRuang" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                    <option value="">--Pilih Ruang --</option>
+                </select>
+            </div>
+
+            <!-- Daftar Peserta -->
+            <div id="studentContainer" class="hidden space-y-3">
+                <div class="flex justify-between items-center px-1">
+                    <h2 class="text-sm font-bold text-slate-600 uppercase tracking-wider">Daftar Peserta</h2>
+                    <div class="flex gap-2">
+                        <button type="button" id="btnAllYa" class="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded font-bold hover:bg-green-200 uppercase">Semua Ya</button>
+                        <button type="button" id="btnAllTidak" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded font-bold hover:bg-red-200 uppercase">Semua Tidak</button>
+                    </div>
+                </div>
+                
+                <div id="studentList" class="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden max-h-96 overflow-y-auto">
+                    <!-- List nama akan di-render di sini -->
+                </div>
+
+                <p class="text-xs text-slate-400 italic font-medium">* Pilih status untuk setiap peserta yang ada di ruangan.</p>
+            </div>
+
+            <button type="submit" id="btnSubmit" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed">
+                Kirim Data
+            </button>
+        </form>
+
+        <div id="messageBox" class="hidden mt-6 p-4 rounded-xl text-center text-sm font-medium"></div>
+    </div>
+
+    <script>
+        const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRHraHt7LjGQyrnZs5MVaYm3SlcKnkxAvLFx_uZkz2dPhBFQwtuNMNEsOApTyd2DltHrVBxWOVCtJfC/pub?output=csv';
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyauWTaousNx_9sFEK-PFz1SjIpKZkMZS1LwGLfo3kZ_m6qSQGFXE7cqpTgreAoCcjdjQ/exec'; 
+        
+        let masterData = [];
+        const selectRuang = document.getElementById('selectRuang');
+        const attendanceForm = document.getElementById('attendanceForm');
+        const loadingArea = document.getElementById('loadingArea');
+        const studentContainer = document.getElementById('studentContainer');
+        const studentList = document.getElementById('studentList');
+        const messageBox = document.getElementById('messageBox');
+
+        async function fetchData() {
+            try {
+                const response = await fetch(CSV_URL);
+                const data = await response.text();
+                const rows = data.split('\n').slice(1); 
+                masterData = rows.map(row => {
+                    const cols = row.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                    return {
+                        nama: cols[2]?.replace(/"/g, '').trim(),  
+                        kelas: cols[3]?.replace(/"/g, '').trim(), 
+                        ruang: cols[6]?.replace(/"/g, '').trim()  
+                    };
+                }).filter(item => item.ruang && item.nama);
+
+                populateRuang();
+                loadingArea.classList.add('hidden');
+                attendanceForm.classList.remove('hidden');
+            } catch (error) {
+                console.error('Error:', error);
+                loadingArea.innerHTML = `<p class="text-red-500 text-sm font-bold text-center">Gagal memuat data.</p>`;
+            }
+        }
+
+        function populateRuang() {
+            const uniqueRuang = [...new Set(masterData.map(item => item.ruang))];
+            const sortedRuang = uniqueRuang.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            sortedRuang.forEach(ruang => {
+                const opt = document.createElement('option');
+                opt.value = ruang;
+                opt.textContent = ruang;
+                selectRuang.appendChild(opt);
+            });
+        }
+
+        selectRuang.addEventListener('change', () => {
+            const selectedRuang = selectRuang.value;
+            studentList.innerHTML = '';
+            if (selectedRuang) {
+                const filteredSiswa = masterData.filter(item => item.ruang === selectedRuang).sort((a, b) => a.nama.localeCompare(b.nama));
+                filteredSiswa.forEach((item, index) => {
+                    const row = document.createElement('div');
+                    row.className = 'student-row flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b border-slate-200 gap-3';
+                    row.innerHTML = `
+                        <div class="flex-1">
+                            <div class="text-sm font-bold text-slate-800">${item.nama}</div>
+                            <div class="text-xs text-slate-500">Kelas: ${item.kelas}</div>
+                        </div>
+                        <div class="flex gap-2">
+                            <label>
+                                <input type="radio" name="status-${index}" value="Ya" class="radio-btn" data-nama="${item.nama}" data-kelas="${item.kelas}">
+                                <span class="radio-label label-ya">Ya</span>
+                            </label>
+                            <label>
+                                <input type="radio" name="status-${index}" value="Tidak" class="radio-btn" data-nama="${item.nama}" data-kelas="${item.kelas}">
+                                <span class="radio-label label-tidak">Tidak</span>
+                            </label>
+                        </div>
+                    `;
+                    studentList.appendChild(row);
+                });
+                studentContainer.classList.remove('hidden');
+            } else {
+                studentContainer.classList.add('hidden');
+            }
+        });
+
+        document.getElementById('btnAllYa').onclick = () => {
+            document.querySelectorAll('input[value="Ya"]').forEach(radio => radio.checked = true);
+        };
+
+        document.getElementById('btnAllTidak').onclick = () => {
+            document.querySelectorAll('input[value="Tidak"]').forEach(radio => radio.checked = true);
+        };
+
+        attendanceForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const radios = document.querySelectorAll('.radio-btn:checked');
+            const totalSiswa = studentList.querySelectorAll('.student-row').length;
+
+            if (radios.length < totalSiswa) {
+                showMessage(`Mohon tentukan status untuk semua peserta (${radios.length}/${totalSiswa})`, 'bg-amber-100 text-amber-700');
+                return;
+            }
+
+            if (!SCRIPT_URL) {
+                showMessage('URL Apps Script belum diisi!', 'bg-red-100 text-red-700');
+                return;
+            }
+
+            const dataToSubmit = Array.from(radios).map(radio => ({
+                waktu: new Date().toLocaleString('id-ID'),
+                ruang: selectRuang.value,
+                nama: radio.dataset.nama,
+                kelas: radio.dataset.kelas,
+                status: radio.value
+            }));
+
+            const btn = document.getElementById('btnSubmit');
+            btn.disabled = true;
+            btn.textContent = 'Mengirim ' + dataToSubmit.length + ' data...';
+
+            try {
+                await fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify(dataToSubmit),
+                    mode: 'no-cors'
+                });
+                
+                showMessage(`Berhasil! ${dataToSubmit.length} data dikirim ke sistem.`, 'bg-green-100 text-green-700');
+                attendanceForm.reset();
+                studentContainer.classList.add('hidden');
+            } catch (err) {
+                showMessage('Gagal mengirim data. Periksa koneksi.', 'bg-red-100 text-red-700');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Kirim Data';
+            }
+        };
+
+        function showMessage(text, classes) {
+            messageBox.textContent = text;
+            messageBox.className = `mt-6 p-4 rounded-xl text-center text-sm font-bold ${classes}`;
+            messageBox.classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setTimeout(() => messageBox.classList.add('hidden'), 5000);
+        }
+
+        window.onload = fetchData;
+    </script>
+</body>
+</html>
