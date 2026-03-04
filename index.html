@@ -71,9 +71,11 @@
             <div id="studentContainer" class="hidden space-y-3">
                 <div class="flex justify-between items-center px-1">
                     <h2 class="text-sm font-bold text-slate-600 uppercase tracking-wider">Daftar Peserta</h2>
-                    <div class="flex gap-2">
-                        <button type="button" id="btnAllYa" class="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded font-bold hover:bg-green-200 uppercase">Semua Ya</button>
-                        <button type="button" id="btnAllTidak" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded font-bold hover:bg-red-200 uppercase">Semua Tidak</button>
+                    <div class="flex flex-wrap gap-1.5 justify-end">
+                        <button type="button" id="btnAllYa" class="text-[9px] bg-green-100 text-green-700 px-2 py-1 rounded font-bold hover:bg-green-200 uppercase">Semua Ya</button>
+                        <button type="button" id="btnAllTidak" class="text-[9px] bg-red-100 text-red-700 px-2 py-1 rounded font-bold hover:bg-red-200 uppercase">Semua Tidak</button>
+                        <button type="button" id="btnUncheckYa" class="text-[9px] bg-slate-200 text-slate-700 px-2 py-1 rounded font-bold hover:bg-slate-300 uppercase">Unceklis Ya</button>
+                        <button type="button" id="btnUncheckTidak" class="text-[9px] bg-slate-200 text-slate-700 px-2 py-1 rounded font-bold hover:bg-slate-300 uppercase">Unceklis Tidak</button>
                     </div>
                 </div>
                 
@@ -81,7 +83,7 @@
                     <!-- List nama akan di-render di sini -->
                 </div>
 
-                <p class="text-xs text-slate-400 italic font-medium">* Pilih status untuk setiap peserta yang ada di ruangan.</p>
+                <p class="text-xs text-slate-400 italic font-medium">* Data yang dikirim hanya peserta yang dipilih statusnya (Ya/Tidak).</p>
             </div>
 
             <button type="submit" id="btnSubmit" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed">
@@ -147,17 +149,17 @@
                     const row = document.createElement('div');
                     row.className = 'student-row flex flex-col sm:flex-row sm:items-center justify-between p-4 border-b border-slate-200 gap-3';
                     row.innerHTML = `
-                        <div class="flex-1">
+                        <div class="flex-1 text-left">
                             <div class="text-sm font-bold text-slate-800">${item.nama}</div>
                             <div class="text-xs text-slate-500">Kelas: ${item.kelas}</div>
                         </div>
                         <div class="flex gap-2">
                             <label>
-                                <input type="radio" name="status-${index}" value="Ya" class="radio-btn" data-nama="${item.nama}" data-kelas="${item.kelas}">
+                                <input type="radio" name="status-${index}" value="Ya" class="radio-btn radio-ya-input" data-nama="${item.nama}" data-kelas="${item.kelas}">
                                 <span class="radio-label label-ya">Ya</span>
                             </label>
                             <label>
-                                <input type="radio" name="status-${index}" value="Tidak" class="radio-btn" data-nama="${item.nama}" data-kelas="${item.kelas}">
+                                <input type="radio" name="status-${index}" value="Tidak" class="radio-btn radio-tidak-input" data-nama="${item.nama}" data-kelas="${item.kelas}">
                                 <span class="radio-label label-tidak">Tidak</span>
                             </label>
                         </div>
@@ -178,13 +180,23 @@
             document.querySelectorAll('input[value="Tidak"]').forEach(radio => radio.checked = true);
         };
 
+        document.getElementById('btnUncheckYa').onclick = () => {
+            document.querySelectorAll('.radio-ya-input:checked').forEach(radio => radio.checked = false);
+        };
+
+        document.getElementById('btnUncheckTidak').onclick = () => {
+            document.querySelectorAll('.radio-tidak-input:checked').forEach(radio => radio.checked = false);
+        };
+
         attendanceForm.onsubmit = async (e) => {
             e.preventDefault();
-            const radios = document.querySelectorAll('.radio-btn:checked');
-            const totalSiswa = studentList.querySelectorAll('.student-row').length;
+            
+            // Mengambil semua radio button yang sedang terpilih (checked)
+            const selectedRadios = document.querySelectorAll('.radio-btn:checked');
 
-            if (radios.length < totalSiswa) {
-                showMessage(`Mohon tentukan status untuk semua peserta (${radios.length}/${totalSiswa})`, 'bg-amber-100 text-amber-700');
+            // Validasi: Jika tidak ada satupun yang dipilih
+            if (selectedRadios.length === 0) {
+                showMessage(`Mohon pilih minimal satu peserta sebelum mengirim data.`, 'bg-amber-100 text-amber-700');
                 return;
             }
 
@@ -193,7 +205,8 @@
                 return;
             }
 
-            const dataToSubmit = Array.from(radios).map(radio => ({
+            // Map hanya data yang terpilih saja
+            const dataToSubmit = Array.from(selectedRadios).map(radio => ({
                 waktu: new Date().toLocaleString('id-ID'),
                 ruang: selectRuang.value,
                 nama: radio.dataset.nama,
